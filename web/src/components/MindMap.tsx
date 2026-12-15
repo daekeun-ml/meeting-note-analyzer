@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import type { MindMap, MindMapNode, MindMapNodeKind } from "@meeting-notes/shared";
+import type { MindMap, MindMapNode } from "@meeting-notes/shared";
+import { mindMapKinds, mindMapTree, type MindMapBranch } from "../lib/mind-map-tree";
 import { Card, SectionLabel } from "./ui";
 
 interface Laid {
@@ -21,18 +22,6 @@ const GAP = 8;
 const FONT = 12;
 const LEFT = 22;
 const ROOT_H = 36;
-
-const KIND: Record<MindMapNodeKind, { label: string; color: string }> = {
-  root: { label: "회의", color: "var(--color-ink)" },
-  agenda: { label: "안건", color: "var(--color-accent)" },
-  topic: { label: "주제", color: "var(--color-ink-2)" },
-  decision: { label: "결정", color: "var(--color-success)" },
-  question: { label: "미결", color: "var(--color-warning)" },
-  followup: { label: "F/U", color: "var(--color-violet)" },
-  risk: { label: "리스크", color: "var(--color-danger)" },
-  suggestion: { label: "제안", color: "#5cc8e0" },
-  note: { label: "메모", color: "var(--color-ink-3)" },
-};
 
 const isWide = (ch: string) => /[ᄀ-ᇿ㄰-㆏가-힯　-〿぀-ヿ一-鿿＀-￯]/.test(ch);
 const textWidth = (s: string) => Array.from(s).reduce((w, ch) => w + (isWide(ch) ? FONT * 1.02 : /[A-Z0-9]/.test(ch) ? FONT * 0.66 : FONT * 0.56), 0);
@@ -74,36 +63,28 @@ function wrap(label: string): { lines: string[]; w: number; h: number } {
 }
 
 function layout(nodes: MindMapNode[]): { root: MindMapNode | null; branches: Laid[]; all: Laid[]; width: number; height: number } {
-  const byParent = new Map<string, MindMapNode[]>();
-  let rootNode: MindMapNode | undefined;
-  for (const n of nodes) {
-    if (!n.parentId) rootNode ??= n;
-    else byParent.set(n.parentId, [...(byParent.get(n.parentId) ?? []), n]);
-  }
-  if (!rootNode) return { root: null, branches: [], all: [], width: 0, height: 0 };
+  const tree = mindMapTree(nodes);
+  if (!tree) return { root: null, branches: [], all: [], width: 0, height: 0 };
   const all: Laid[] = [];
-  const seen = new Set<string>([rootNode.id]);
   let cursor = ROOT_H + 18;
   // Depth-first: leaves consume vertical space, parents center on their children (the root is drawn as a header bar).
-  const build = (n: MindMapNode, depth: number): Laid => {
-    seen.add(n.id);
+  const build = ({ node: n, children }: MindMapBranch, depth: number): Laid => {
     const { lines, w, h } = wrap(n.label);
     const laid: Laid = { node: n, depth, children: [], x: LEFT + depth * COL, y: 0, w, h, lines };
-    const kids = (byParent.get(n.id) ?? []).filter((k) => !seen.has(k.id));
     const top = cursor;
-    if (kids.length === 0) {
+    if (children.length === 0) {
       cursor += h + GAP;
     } else {
-      laid.children = kids.map((k) => build(k, depth + 1));
+      laid.children = children.map((k) => build(k, depth + 1));
       if (cursor - top < h + GAP) cursor = top + h + GAP;
     }
     laid.y = (top + cursor - GAP) / 2;
     all.push(laid);
     return laid;
   };
-  const branches = (byParent.get(rootNode.id) ?? []).map((k) => build(k, 0));
+  const branches = tree.children.map((k) => build(k, 0));
   const width = Math.max(...all.map((l) => l.x + l.w), 200) + 12;
-  return { root: rootNode, branches, all, width, height: cursor + 4 };
+  return { root: tree.node, branches, all, width, height: cursor + 4 };
 }
 
 export function MindMapView({ map }: { map: MindMap }) {
@@ -129,7 +110,7 @@ export function MindMapView({ map }: { map: MindMap }) {
       )}
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-3 mb-2">
         {kindsUsed.map((k) => (
-          <span key={k} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: KIND[k].color }} />{KIND[k].label}</span>
+          <span key={k} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: mindMapKinds[k].color }} />{mindMapKinds[k].label}</span>
         ))}
       </div>
       <div className="overflow-auto rounded-2xl border border-line bg-surface p-2" style={{ maxHeight: "72vh" }}>
@@ -141,11 +122,11 @@ export function MindMapView({ map }: { map: MindMap }) {
             {branches.map((b) => <path key={`trunk-${b.node.id}`} d={`M 12 ${b.y} H ${LEFT}`} stroke="var(--color-accent)" strokeOpacity={0.6} strokeWidth={1.5} fill="none" />)}
             {all.map((l) =>
               l.children.map((k) => (
-                <path key={`${l.node.id}-${k.node.id}`} d={`M ${l.x + l.w} ${l.y} C ${l.x + l.w + 28} ${l.y}, ${k.x - 28} ${k.y}, ${k.x} ${k.y}`} fill="none" stroke={KIND[k.node.kind].color} strokeOpacity={0.55} strokeWidth={1.5} />
+                <path key={`${l.node.id}-${k.node.id}`} d={`M ${l.x + l.w} ${l.y} C ${l.x + l.w + 28} ${l.y}, ${k.x - 28} ${k.y}, ${k.x} ${k.y}`} fill="none" stroke={mindMapKinds[k.node.kind].color} strokeOpacity={0.55} strokeWidth={1.5} />
               )),
             )}
             {all.map((l) => {
-              const color = KIND[l.node.kind].color;
+              const color = mindMapKinds[l.node.kind].color;
               const agenda = l.node.kind === "agenda";
               return (
                 <g key={l.node.id} transform={`translate(${l.x}, ${l.y - l.h / 2})`}>
@@ -173,7 +154,7 @@ export function MindMapView({ map }: { map: MindMap }) {
 }
 
 function Outline({ node }: { node: Laid }) {
-  const color = KIND[node.node.kind].color;
+  const color = mindMapKinds[node.node.kind].color;
   return (
     <div className="pl-3 border-l border-line ml-1">
       <p className={`py-1 text-[13.5px] leading-snug ${node.depth === 0 ? "font-semibold" : "text-ink-2"}`}>

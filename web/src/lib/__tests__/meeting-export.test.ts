@@ -30,6 +30,8 @@ it("handles older documents, empty results and unconfirmed speaker names honestl
     expect(content.replace(/<script>[\s\S]*?<\/script>/g, "")).not.toContain("undefined");
   }
   expect(meetingMarkdown(doc, "transcript-summary").content).toContain("기록된 토픽별 요약이 없습니다");
+  delete doc.mindmap;
+  expect(meetingHtml(doc).content).toContain("이 회의에는 저장된 마인드맵이 없습니다.");
 });
 
 it("escapes meeting text in HTML and Markdown and does not embed account data or remote assets", () => {
@@ -70,6 +72,8 @@ it("switches tabs accessibly, scopes search and disclosure, and restores the cur
     expect(document.activeElement?.id).toBe("tab-agenda");
     expect(summaryTab.getAttribute("aria-selected")).toBe("false");
     document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(visiblePanels()).toEqual(["mindmap"]);
+    document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(visiblePanels()).toEqual(["transcript-summary"]);
     document.querySelector<HTMLButtonElement>("#collapse")!.click();
     expect(document.querySelectorAll("#transcript-summary details[open]")).toHaveLength(0);
@@ -82,7 +86,7 @@ it("switches tabs accessibly, scopes search and disclosure, and restores the cur
     dom.window.print = vi.fn(); document.querySelector<HTMLButtonElement>("#print")!.click();
     expect(dom.window.print).toHaveBeenCalledOnce();
     expect(document.querySelectorAll("[data-search][hidden]")).toHaveLength(0);
-    expect(visiblePanels()).toHaveLength(4);
+    expect(visiblePanels()).toHaveLength(5);
     expect([...document.querySelectorAll("details")].every((d) => d.open)).toBe(true);
     dom.window.dispatchEvent(new Event("afterprint"));
     expect(visiblePanels()).toEqual(["transcript-summary"]);
@@ -99,6 +103,45 @@ it("switches tabs accessibly, scopes search and disclosure, and restores the cur
     document.querySelector<HTMLButtonElement>("#tab-agenda")!.click();
     document.querySelector<HTMLButtonElement>("#tab-followups")!.click();
     expect(checkbox.checked).toBe(true);
+  } finally { dom.window.close(); }
+});
+
+it("exports the mind map hierarchy and safely searches, expands and prints its branches offline", () => {
+  const doc = exportFixture();
+  const label = "출시 조건 <승인> & 테스트";
+  doc.mindmap = {
+    nodes: [
+      { id: "decision1", kind: "decision", label, parentId: "a1" },
+      { id: "root", kind: "root", label: "출시 점검" },
+      { id: "a1", kind: "agenda", label: "품질 점검", parentId: "root" },
+      { id: "a2", kind: "followup", label: "다음 회의 준비", parentId: "root" },
+    ],
+    review: { verdict: "pass", findings: [] },
+  };
+  const dom = new JSDOM(meetingHtml(doc).content, { runScripts: "dangerously" });
+  try {
+    const { document, Event } = dom.window;
+    document.getElementById("tab-mindmap")!.click();
+    const panel = document.getElementById("mindmap")!;
+    const branches = [...panel.querySelectorAll<HTMLLIElement>("[data-search]")];
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector(".map-root")?.textContent).toBe("출시 점검");
+    expect(branches).toHaveLength(2);
+    expect(branches[0]!.querySelector("summary")?.textContent).toContain("품질 점검");
+    expect(branches[0]!.querySelector(".map-leaf")?.textContent).toContain(label);
+    expect(panel.querySelector("승인")).toBeNull();
+    const branch = branches[0]!.querySelector("details")!;
+    document.getElementById("collapse")!.click();
+    expect(branch.open).toBe(false);
+    const search = document.querySelector<HTMLInputElement>("#search")!;
+    search.value = "승인";
+    search.dispatchEvent(new Event("input"));
+    expect(branch.open).toBe(true);
+    expect(branches.map((item) => item.hidden)).toEqual([false, true]);
+    dom.window.dispatchEvent(new Event("beforeprint"));
+    expect(branches.every((item) => !item.hidden)).toBe(true);
+    dom.window.dispatchEvent(new Event("afterprint"));
+    expect(branches[1]!.hidden).toBe(true);
   } finally { dom.window.close(); }
 });
 

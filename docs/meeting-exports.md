@@ -4,13 +4,13 @@ Open a meeting with an analysis result and use the single row of three buttons u
 
 | Button | File contents |
 | --- | --- |
-| 요약 HTML | One standalone HTML file with the meeting summary, decision reasoning when available, agenda, follow-ups and topic summaries |
+| 요약 HTML | One standalone HTML file with the meeting summary, decision reasoning when available, agenda, follow-ups, topic summaries and mind map |
 | 회의록 MD | Meeting summary and decision quotes, agenda background/discussions/decisions/open questions, and follow-ups with owners, due dates and priorities, in one file |
 | 전사 요약 MD | Overview, topic summaries and time ranges, keywords, transcription review notes and glossary |
 
 The transcript summary uses the existing topic analysis; it does not generate a new summary or include every utterance. Use the transcript tab's existing downloads for the full transcript.
 
-The HTML works offline and includes its own styles and scripts. Four tabs show the summary, agenda, follow-ups and transcript summary separately. Arrow keys, Home and End switch tabs. Search and disclosure controls apply to the current tab; switching tabs clears the search but preserves checkbox selections. Printing includes all tabs and content, including collapsed or search-filtered sections, and restores the previous view afterward.
+The HTML works offline and includes its own styles and scripts. Five tabs show the summary, agenda, follow-ups, transcript summary and mind map. The mind map displays the stored meeting hierarchy with collapsible branches. Older meetings without a saved map show an empty-state message. Arrow keys, Home and End switch tabs. Search and disclosure controls apply to the current tab; switching tabs clears the search but preserves checkbox selections. Printing includes all tabs and content, including collapsed or search-filtered sections, and restores the previous view afterward.
 
 Participants have consistent colors, geometric symbols and speaker IDs across the participant list, agenda, action owners and evidence. Recorded evidence appears as blockquotes with the speaker and timestamp; evidence references without quoted text are not turned into invented quotations. Markdown also uses quote blocks for available evidence. Ordinary prose keeps its parentheses, periods and technical identifiers without unnecessary backslashes; HTML and link/image syntax remain guarded.
 

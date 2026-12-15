@@ -1,4 +1,5 @@
-import type { NotesDocument } from "@meeting-notes/shared";
+import type { MindMap, NotesDocument } from "@meeting-notes/shared";
+import { mindMapKinds, mindMapTree, type MindMapBranch } from "./mind-map-tree";
 
 export type MeetingMarkdownSection = "meeting" | "transcript-summary";
 export interface MeetingExport { content: string; filename: string; contentType: string }
@@ -86,17 +87,48 @@ export function meetingMarkdown(doc: NotesDocument, section: MeetingMarkdownSect
   return { content: out.join("\n").trimEnd() + "\n", filename: filename(doc.title, titles[section], "md"), contentType: "text/markdown;charset=utf-8" };
 }
 
+function mindMapHtml(map?: MindMap): string {
+  const root = mindMapTree(map?.nodes ?? []);
+  if (!root) {
+    if (map?.outline?.trim()) return `<pre class="map-outline" data-search>${html(map.outline)}</pre>`;
+    return '<p class="empty">이 회의에는 저장된 마인드맵이 없습니다.</p>';
+  }
+
+  function renderBranch({ node, children }: MindMapBranch, searchable: boolean): string {
+    const kind = mindMapKinds[node.kind]?.label ?? "항목";
+    const label = `<span class="map-kind" data-kind="${html(node.kind)}">${html(kind)}</span> ${html(node.label)}`;
+    const item = children.length
+      ? `<details open><summary>${label}</summary><ul>${children.map((child) => renderBranch(child, false)).join("")}</ul></details>`
+      : `<div class="map-leaf">${label}</div>`;
+    return `<li${searchable ? " data-search" : ""}>${item}</li>`;
+  }
+
+  const branches = root.children.map((child) => renderBranch(child, true)).join("");
+  return `<div class="map-tree"><div class="map-root"${branches ? "" : " data-search"}>${html(root.node.label)}</div>
+    ${branches ? `<ul>${branches}</ul>` : ""}</div>`;
+}
+
 const stylesheet = `
 :root{color-scheme:light;--ink:#18243b;--muted:#58677b;--line:#dce3ec;--accent:#2356ac;--paper:#fff;--bg:#f3f5f9}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Noto Sans KR",sans-serif;overflow-wrap:anywhere}
 a{color:var(--accent)}button,input{font:inherit}button{cursor:pointer;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 13px}button:hover{border-color:var(--accent)}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #81a9ef;outline-offset:3px}
 .layout{max-width:1040px;margin:auto;padding:32px 24px}.brand{font-size:12px;letter-spacing:.16em;font-weight:800;color:var(--accent)}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;background:#e5ecf5;border-radius:13px;margin-top:24px}.tabs button{border-color:transparent;background:transparent;font-weight:650;white-space:nowrap;padding:10px 6px}.tabs button[aria-selected=true]{background:var(--accent);color:white}.tab-panel:focus-visible{outline:3px solid #81a9ef;outline-offset:5px}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);overflow-x:auto;gap:6px;padding:6px;background:#e5ecf5;border-radius:13px;margin-top:24px}.tabs button{border-color:transparent;background:transparent;font-weight:650;white-space:nowrap;padding:10px 6px}.tabs button[aria-selected=true]{background:var(--accent);color:white}.tab-panel:focus-visible{outline:3px solid #81a9ef;outline-offset:5px}
+.map-tree{--branch-line:#a9b9cc;--indent:clamp(14px,3vw,34px);margin:16px 0}
+.map-root,.map-tree summary,.map-leaf{width:fit-content;max-width:100%;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:white;line-height:1.5}
+.map-root{background:var(--accent);color:white;font-weight:700}.map-tree summary,.map-leaf{font-size:15px}.map-tree summary:focus-visible{outline:3px solid #81a9ef}
+.map-tree ul{list-style:none;margin:0 0 0 12px;padding:0}.map-tree li{position:relative;margin:0;padding:8px 0 0 var(--indent);white-space:normal}
+.map-tree li::before,.map-tree li::after{content:"";position:absolute;left:0}.map-tree li::before{top:0;bottom:0;border-left:1px solid var(--branch-line)}.map-tree li:last-child::before{bottom:auto;height:25px}
+.map-tree li::after{top:25px;width:var(--indent);border-top:1px solid var(--branch-line)}
+.map-kind{display:inline-block;font-size:12px;font-weight:650;color:#475569;margin-right:4px}.map-kind[data-kind=agenda]{color:#2356ac}.map-kind[data-kind=decision]{color:#116849}.map-kind[data-kind=followup]{color:#6230a4}.map-kind[data-kind=risk]{color:#9c2348}.map-kind[data-kind=question]{color:#805611}
+.map-outline{white-space:pre-wrap;overflow-wrap:anywhere}.map-tree summary,.map-root,.map-leaf{break-inside:avoid}
 .people{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.person{--person-ink:#475569;--person-bg:#f1f5f9;display:inline-flex;align-items:center;gap:6px;max-width:100%;border-radius:8px;padding:3px 8px;background:var(--person-bg);color:var(--person-ink);font-size:13px;vertical-align:middle}.person-icon{flex-shrink:0}.person-id{font-size:11px;font-weight:700}.person-role{color:var(--muted);font-size:12px}.person-0{--person-ink:#1d4ed8;--person-bg:#eff6ff}.person-1{--person-ink:#0f766e;--person-bg:#f0fdfa}.person-2{--person-ink:#7e22ce;--person-bg:#faf5ff}.person-3{--person-ink:#a16207;--person-bg:#fffbeb}.person-4{--person-ink:#be123c;--person-bg:#fff1f2}.person-5{--person-ink:#0369a1;--person-bg:#f0f9ff}
 .evidence{margin:14px 0;padding:14px 18px;border-left:4px solid var(--person-ink,#64748b);background:var(--person-bg,#f8fafc);border-radius:0 10px 10px 0}blockquote{margin:0;font-size:15px;line-height:1.8}blockquote p{margin:0;white-space:pre-wrap}figcaption{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px;color:var(--muted);font-size:12px}.evidence .person{padding-left:0}.task-owner{display:block;margin-top:7px}.participants{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:16px}
 h1{font-size:clamp(28px,4vw,44px);line-height:1.3;letter-spacing:-.04em;margin:14px 0}h2{font-size:24px;margin:0 0 20px}h3{font-size:17px;margin:20px 0 8px}p{margin:8px 0;white-space:pre-wrap}.muted,.meta{color:var(--muted);font-size:13px}.hero{border-bottom:1px solid var(--line);padding-bottom:28px}.lead{font-size:20px;font-weight:600}.stats{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}.stats span{border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--paper)}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}label.search{display:block;margin-top:20px}input[type=search]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}section{scroll-margin-top:24px;margin:32px 0}.card{background:var(--paper);padding:20px 24px;border:1px solid var(--line);border-radius:14px;margin:12px 0}summary{cursor:pointer;font-size:17px;font-weight:650}summary .meta{display:block;font-weight:400;margin-top:4px}ul{padding-left:22px}li{margin:7px 0;white-space:pre-wrap}.task{display:flex;gap:12px;align-items:flex-start}.task input{width:20px;height:20px;flex-shrink:0;margin-top:5px;accent-color:var(--accent)}.task input:checked+span .task-title{text-decoration:line-through;color:var(--muted)}.task-title{display:block;font-weight:650}.task .meta{display:block}.tag{color:var(--accent);font-size:13px;font-weight:600}.empty{color:var(--muted)}[hidden]{display:none!important}footer{border-top:1px solid var(--line);padding:20px 0;color:var(--muted);font-size:12px}
 @media(max-width:760px){.layout{padding:20px 16px}.tabs button{font-size:14px}.card{padding:18px}h2{font-size:21px}.evidence{padding:12px}}
+@media(max-width:480px){.tabs{grid-auto-columns:auto;gap:2px;padding:4px}.tabs button{font-size:13px;padding:10px 3px}}
+@media print{.map-root{background:white;color:var(--ink);border-color:var(--accent)}}
 @media print{body{background:white;font-size:11pt}.layout{max-width:none;padding:0}.controls,.interactive-note{display:none!important}.card{box-shadow:none;border-radius:0;break-inside:avoid;padding:10px}.evidence{break-inside:avoid}section{margin:18px 0}h1{font-size:25pt}a{color:inherit;text-decoration:none}summary{list-style:none}}
 `;
 
@@ -195,7 +227,7 @@ export function meetingHtml(doc: NotesDocument): MeetingExport {
 ${doc.purpose ? p(doc.purpose) : ""}<div class="stats"><span>안건 <b>${doc.agenda.length}</b></span><span>F/U <b>${doc.followUps.length}</b></span><span>토픽 <b>${doc.topics.length}</b></span></div>
 <h3>참석자</h3><div class="people" aria-label="참석자">${doc.speakers.map((s) => personBadge(s.id, undefined, true)).join("") || '<span class="empty">기록된 참석자가 없습니다.</span>'}</div></header>
 <div class="controls"><div class="tabs" role="tablist" aria-label="회의 기록">
-${[["summary", "회의 요약"], ["agenda", "안건"], ["followups", "F/U"], ["transcript-summary", "전사 요약"]].map(([id, label], i) => `<button type="button" id="tab-${id}" role="tab" aria-controls="${id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${label}</button>`).join("")}</div>
+${[["summary", "회의 요약"], ["agenda", "안건"], ["followups", "F/U"], ["transcript-summary", "전사 요약"], ["mindmap", "마인드맵"]].map(([id, label], i) => `<button type="button" id="tab-${id}" role="tab" aria-controls="${id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${label}</button>`).join("")}</div>
 <label class="search" for="search">현재 탭 검색<input id="search" type="search" placeholder="키워드, 담당자, 결정 사항" autocomplete="off"></label>
 <div class="toolbar"><button id="expand" type="button">모두 펼치기</button><button id="collapse" type="button">모두 접기</button><button id="print" type="button">인쇄 / PDF 저장</button></div>
 <p id="search-status" class="meta" role="status" aria-live="polite"></p></div>
@@ -205,6 +237,7 @@ ${[["summary", "회의 요약"], ["agenda", "안건"], ["followups", "F/U"], ["t
 <section class="tab-panel" role="tabpanel" aria-labelledby="tab-transcript-summary" tabindex="0" id="transcript-summary"><h2>전사 요약</h2><p class="meta">전사에서 추출한 토픽별 요약입니다. 발언 전문은 포함하지 않습니다.</p>${topics || '<p class="empty">기록된 토픽별 요약이 없습니다.</p>'}
 ${issues.length ? `<article class="card" data-search><h3>전사 검토 사항</h3>${list(issues.map((i) => i.description))}</article>` : ""}
 ${glossary.length ? `<article class="card" data-search><h3>용어</h3>${list(glossary.map((g) => `${g.term}${g.normalized ? ` → ${g.normalized}` : ""}${g.notes ? `: ${g.notes}` : ""}`))}</article>` : ""}</section>
+<section class="tab-panel" role="tabpanel" aria-labelledby="tab-mindmap" tabindex="0" id="mindmap"><h2>마인드맵</h2>${mindMapHtml(doc.mindmap)}</section>
 <footer>다운로드 시점의 회의 기록입니다. 인터넷 연결 없이 열 수 있습니다.</footer></main></div><script>${script}</script></body></html>`;
   return { content, filename: filename(doc.title, "회의요약", "html"), contentType: "text/html;charset=utf-8" };
 }
