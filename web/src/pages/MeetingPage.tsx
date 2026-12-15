@@ -10,6 +10,7 @@ import { StageProgress } from "../components/StageProgress";
 import { Transcript } from "../components/Transcript";
 import { MindMapView } from "../components/MindMap";
 import { MeetingBrief } from "../components/MeetingBrief";
+import { MeetingDownloads } from "../components/MeetingDownloads";
 import { IconAlert, IconChat, IconChevronLeft, IconChevronRight, IconClock, IconDoc, IconEdit, IconExternal, IconFlag, IconLightbulb, IconListChecks, IconMindMap, IconNote, IconRefresh, IconTrash, IconUsers, IconWaveform } from "../components/icons";
 import { Avatar, Bullets, Button, Card, InlineError, Pill, SectionLabel, Segmented, Skeleton, formatDate, formatDuration, speakerColorClass } from "../components/ui";
 
@@ -133,6 +134,7 @@ export function MeetingPage() {
       )}
       <ProcessedMedia result={q.data} refresh={async () => (await q.refetch({ throwOnError: true })).data} />
       <SpeechModelSummary selection={meeting.transcriptSpeechModels ?? meeting.speechModels} />
+      {doc && <MeetingDownloads doc={doc} title={meeting.title} />}
       {hasContent && <Segmented className="mt-5" options={TABS.filter((t) => (t.value === "transcript" ? !!transcriptUrl : t.value === "mindmap" ? !!doc?.mindmap : !!doc))} value={tab} onChange={setTab} />}
       {doc && <button type="button" className="tap mt-4 flex w-full items-center justify-between rounded-xl border border-accent/30 bg-accent-soft px-4 py-3 text-[13px] font-medium text-accent" onClick={() => { setTab("summary"); setBriefJump((n) => n + 1); }}>핵심 요약 보기<IconChevronRight size={15} /></button>}
 

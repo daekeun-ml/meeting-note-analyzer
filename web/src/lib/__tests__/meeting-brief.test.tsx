@@ -35,7 +35,10 @@ async function render() {
   client.setQueryData(["meeting", "m1"], current);
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/meetings/m1"]}><Routes><Route path="/meetings/:id" element={<MeetingPage />} /></Routes></MemoryRouter></QueryClientProvider>));
 }
-function button(label: string) { return [...element.querySelectorAll("button")].find((b) => b.textContent?.includes(label))!; }
+function button(label: string) {
+  const buttons = [...element.querySelectorAll("button")];
+  return (buttons.find((b) => b.textContent?.trim() === label) ?? buttons.find((b) => b.textContent?.includes(label)))!;
+}
 
 it("appends the recap after the original details and exposes decision evidence", async () => {
   await render();
