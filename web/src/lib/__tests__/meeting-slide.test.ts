@@ -8,7 +8,7 @@ beforeEach(() => {
   drawn.length = 0;
   vi.stubGlobal("CanvasRenderingContext2D", class {});
   const canvasContext = {
-    beginPath() {}, roundRect() {}, fill() {}, stroke() {}, scale() {}, fillRect() {},
+    beginPath() {}, arc() {}, fill() {}, scale() {}, fillRect() {},
     measureText: (text: string) => ({ width: Array.from(text).length * 10 }),
     fillText: (text: string) => { drawn.push(text); },
   };
