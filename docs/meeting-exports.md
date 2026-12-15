@@ -1,18 +1,20 @@
 # Meeting downloads
 
-Open a meeting with an analysis result and use **회의 자료 다운로드** above the result tabs.
+Open a meeting with an analysis result and use the single row of three buttons under **회의 자료 다운로드**, above the result tabs.
 
 | Button | File contents |
 | --- | --- |
 | 요약 HTML | One standalone HTML file with the meeting summary, decision reasoning when available, agenda, follow-ups and topic summaries |
-| 전체 요약 MD | Summary, agenda, follow-ups and transcript topic summaries in one Markdown file |
-| 안건 MD | Agenda background, discussions, decisions, open questions, participants and time ranges |
-| F/U MD | Unchecked action items with current owner names, due dates, priority, carry-over status and evidence segment references |
+| 회의록 MD | Meeting summary and decision quotes, agenda background/discussions/decisions/open questions, and follow-ups with owners, due dates and priorities, in one file |
 | 전사 요약 MD | Overview, topic summaries and time ranges, keywords, transcription review notes and glossary |
 
 The transcript summary uses the existing topic analysis; it does not generate a new summary or include every utterance. Use the transcript tab's existing downloads for the full transcript.
 
-The HTML works offline and includes its own styles and scripts. Search filters the content cards, disclosure controls expand or collapse details, and checkboxes track reviewed follow-ups for the current viewing session. Checkbox changes do not update the application and reset when the file is reopened. Printing includes all content, including collapsed or search-filtered sections.
+The HTML works offline and includes its own styles and scripts. Four tabs show the summary, agenda, follow-ups and transcript summary separately. Arrow keys, Home and End switch tabs. Search and disclosure controls apply to the current tab; switching tabs clears the search but preserves checkbox selections. Printing includes all tabs and content, including collapsed or search-filtered sections, and restores the previous view afterward.
+
+Participants have consistent colors, geometric symbols and speaker IDs across the participant list, agenda, action owners and evidence. Recorded evidence appears as blockquotes with the speaker and timestamp; evidence references without quoted text are not turned into invented quotations. Markdown also uses quote blocks for available evidence. Ordinary prose keeps its parentheses, periods and technical identifiers without unnecessary backslashes; HTML and link/image syntax remain guarded.
+
+Checkboxes track reviewed follow-ups for the current viewing session. Checkbox changes do not update the application and reset when the file is reopened. The meeting Markdown bundles summary, agenda and follow-ups; the transcript summary is a separate download.
 
 Exports use the current meeting title and speaker labels. Older meetings can be downloaded without generating a brief. Where a decision's rationale is not recorded, the export says so instead of presenting unverified reasoning.
 

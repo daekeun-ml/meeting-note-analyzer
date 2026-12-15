@@ -21,16 +21,17 @@ afterEach(async () => {
 
 it("downloads each format with the latest title and releases blob URLs after consumption", async () => {
   await act(async () => root.render(<MeetingDownloads doc={exportFixture()} title="최신 회의 제목" />));
-  for (const label of ["요약 HTML", "전체 요약 MD", "안건 MD", "F/U MD", "전사 요약 MD"]) {
+  expect(element.querySelectorAll("button")).toHaveLength(3);
+  for (const label of ["요약 HTML", "회의록 MD", "전사 요약 MD"]) {
     await act(async () => [...element.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
   }
-  expect(downloads).toEqual(["최신 회의 제목_회의요약.html", "최신 회의 제목_회의요약.md", "최신 회의 제목_안건.md", "최신 회의 제목_FU.md", "최신 회의 제목_전사요약.md"]);
+  expect(downloads).toEqual(["최신 회의 제목_회의요약.html", "최신 회의 제목_회의록.md", "최신 회의 제목_전사요약.md"]);
   expect(createUrl.mock.calls[0]![0].type).toBe("text/html;charset=utf-8");
   expect(createUrl.mock.calls[1]![0].type).toBe("text/markdown;charset=utf-8");
   expect(element.querySelector("a[download]")).toBeNull();
   expect(revokeUrl).not.toHaveBeenCalled();
   vi.advanceTimersByTime(30000);
-  expect(revokeUrl).toHaveBeenCalledTimes(5);
+  expect(revokeUrl).toHaveBeenCalledTimes(3);
 });
 
 it("reports file generation failures and allows a retry", async () => {

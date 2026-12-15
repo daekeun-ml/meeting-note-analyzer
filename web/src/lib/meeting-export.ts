@@ -1,13 +1,19 @@
 import type { NotesDocument } from "@meeting-notes/shared";
 
-export type MeetingMarkdownSection = "all" | "agenda" | "followups" | "transcript-summary";
+export type MeetingMarkdownSection = "meeting" | "transcript-summary";
 export interface MeetingExport { content: string; filename: string; contentType: string }
-const titles = { all: "회의요약", agenda: "안건", followups: "FU", "transcript-summary": "전사요약" };
+const titles = { meeting: "회의록", "transcript-summary": "전사요약" };
 const priority = { high: "높음", medium: "보통", low: "낮음" };
 const text = (value: unknown) => String(value ?? "");
 const html = (value: unknown) => text(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const md = (value: unknown) => text(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  .replace(/[\\`*_{}\[\]()#+.!|~\-]/g, "\\$&").replace(/\r\n?/g, "\n");
+// Keep ordinary prose punctuation. Neutralize HTML, links/images and block openers,
+// without littering sentences and technical terms with escaped dots or parentheses.
+const md = (value: unknown) => text(value).replace(/\r\n?/g, "\n")
+  .replace(/\\/g, "\\\\").replace(/&(?=(?:#\d+|#x[\da-f]+|[a-z][\da-z]*);)/gi, "&amp;").replace(/<(?=[a-z/!?])/gi, "&lt;")
+  .replace(/[\[\]]/g, "\\$&")
+  .replace(/^([ \t]*)(#{1,6}(?=\s|$)|>|[+*-](?=\s|$))/gm, "$1\\$2")
+  .replace(/^([ \t]*\d{1,9})([.)])(?=\s|$)/gm, "$1\\$2")
+  .replace(/^([ \t]*)(`{3,}|~{3,}|={2,}|-{2,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})/gm, (_match, indent: string, marker: string) => indent + Array.from(marker).map((c) => /\s/.test(c) ? c : `\\${c}`).join(""));
 const heading = (value: unknown) => md(text(value).replace(/\s+/g, " ").trim());
 const lines = (items: readonly string[]) => items.length ? items.map((v) => `- ${md(v).replace(/\n/g, "\n  ")}`).join("\n") : "기록된 내용이 없습니다.";
 function filename(title: string, suffix: string, extension: string) {
@@ -61,9 +67,9 @@ function transcriptMarkdown(doc: NotesDocument) {
   ];
 }
 
-export function meetingMarkdown(doc: NotesDocument, section: MeetingMarkdownSection = "all"): MeetingExport {
+export function meetingMarkdown(doc: NotesDocument, section: MeetingMarkdownSection = "meeting"): MeetingExport {
   const out = [`# ${heading(doc.title)} — ${titles[section]}`, "", ...metadata(doc).map((v) => md(v)), ""];
-  if (section === "all") {
+  if (section === "meeting") {
     out.push("## 회의 요약", "", md(doc.summary.headline), "", md(doc.summary.overview), "",
       "### 참석자", lines(doc.speakers.map((s) => `${speaker(doc, s.id)}${s.role ? ` · ${s.role}` : ""}`)), "",
       "### 결정 사항", lines(doc.summary.keyDecisions), "", "### 핵심 논의",
@@ -72,11 +78,11 @@ export function meetingMarkdown(doc: NotesDocument, section: MeetingMarkdownSect
     if (doc.brief) out.push("### 핵심 결론과 결정 과정", md(doc.brief.headline), "", ...doc.brief.decisions.flatMap((d) => [
       `- ${md(d.decision).replace(/\n/g, "\n  ")}`,
       `  ${md(d.rationaleStatus === "supported" && d.process ? d.process : "결정 근거 미확인").replace(/\n/g, "\n  ")}`, "",
+      ...(d.evidence ?? []).flatMap((e) => [`> **${md(`${time(e.start)} · ${speaker(doc, e.speaker)}`)}**`, ...md(e.text).split("\n").map((line) => `> ${line}`), ""]),
     ]));
   }
-  if (section === "all" || section === "agenda") out.push(...agendaMarkdown(doc));
-  if (section === "all" || section === "followups") out.push(...followUpsMarkdown(doc));
-  if (section === "all" || section === "transcript-summary") out.push(...transcriptMarkdown(doc));
+  if (section === "meeting") out.push(...agendaMarkdown(doc), ...followUpsMarkdown(doc));
+  else out.push(...transcriptMarkdown(doc));
   return { content: out.join("\n").trimEnd() + "\n", filename: filename(doc.title, titles[section], "md"), contentType: "text/markdown;charset=utf-8" };
 }
 
@@ -84,11 +90,14 @@ const stylesheet = `
 :root{color-scheme:light;--ink:#18243b;--muted:#58677b;--line:#dce3ec;--accent:#2356ac;--paper:#fff;--bg:#f3f5f9}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Noto Sans KR",sans-serif;overflow-wrap:anywhere}
 a{color:var(--accent)}button,input{font:inherit}button{cursor:pointer;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 13px}button:hover{border-color:var(--accent)}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #81a9ef;outline-offset:3px}
-.layout{display:grid;grid-template-columns:225px minmax(0,920px);gap:40px;max-width:1240px;margin:auto;padding:32px 24px}aside{position:sticky;top:24px;align-self:start}nav{display:grid;gap:8px;margin-top:24px}nav a{text-decoration:none;padding:8px 12px;border-radius:8px}nav a:hover{background:#e5ecf9}.brand{font-size:12px;letter-spacing:.16em;font-weight:800;color:var(--accent)}
+.layout{max-width:1040px;margin:auto;padding:32px 24px}.brand{font-size:12px;letter-spacing:.16em;font-weight:800;color:var(--accent)}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;background:#e5ecf5;border-radius:13px;margin-top:24px}.tabs button{border-color:transparent;background:transparent;font-weight:650;white-space:nowrap;padding:10px 6px}.tabs button[aria-selected=true]{background:var(--accent);color:white}.tab-panel:focus-visible{outline:3px solid #81a9ef;outline-offset:5px}
+.people{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.person{--person-ink:#475569;--person-bg:#f1f5f9;display:inline-flex;align-items:center;gap:6px;max-width:100%;border-radius:8px;padding:3px 8px;background:var(--person-bg);color:var(--person-ink);font-size:13px;vertical-align:middle}.person-icon{flex-shrink:0}.person-id{font-size:11px;font-weight:700}.person-role{color:var(--muted);font-size:12px}.person-0{--person-ink:#1d4ed8;--person-bg:#eff6ff}.person-1{--person-ink:#0f766e;--person-bg:#f0fdfa}.person-2{--person-ink:#7e22ce;--person-bg:#faf5ff}.person-3{--person-ink:#a16207;--person-bg:#fffbeb}.person-4{--person-ink:#be123c;--person-bg:#fff1f2}.person-5{--person-ink:#0369a1;--person-bg:#f0f9ff}
+.evidence{margin:14px 0;padding:14px 18px;border-left:4px solid var(--person-ink,#64748b);background:var(--person-bg,#f8fafc);border-radius:0 10px 10px 0}blockquote{margin:0;font-size:15px;line-height:1.8}blockquote p{margin:0;white-space:pre-wrap}figcaption{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px;color:var(--muted);font-size:12px}.evidence .person{padding-left:0}.task-owner{display:block;margin-top:7px}.participants{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:16px}
 h1{font-size:clamp(28px,4vw,44px);line-height:1.3;letter-spacing:-.04em;margin:14px 0}h2{font-size:24px;margin:0 0 20px}h3{font-size:17px;margin:20px 0 8px}p{margin:8px 0;white-space:pre-wrap}.muted,.meta{color:var(--muted);font-size:13px}.hero{border-bottom:1px solid var(--line);padding-bottom:28px}.lead{font-size:20px;font-weight:600}.stats{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}.stats span{border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--paper)}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}label.search{display:block;margin-top:20px}input[type=search]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}section{scroll-margin-top:24px;margin:32px 0}.card{background:var(--paper);padding:20px 24px;border:1px solid var(--line);border-radius:14px;margin:12px 0}summary{cursor:pointer;font-size:17px;font-weight:650}summary .meta{display:block;font-weight:400;margin-top:4px}ul{padding-left:22px}li{margin:7px 0;white-space:pre-wrap}.task{display:flex;gap:12px;align-items:flex-start}.task input{width:20px;height:20px;flex-shrink:0;margin-top:5px;accent-color:var(--accent)}.task input:checked+span .task-title{text-decoration:line-through;color:var(--muted)}.task-title{display:block;font-weight:650}.task .meta{display:block}.tag{color:var(--accent);font-size:13px;font-weight:600}.empty{color:var(--muted)}[hidden]{display:none!important}footer{border-top:1px solid var(--line);padding:20px 0;color:var(--muted);font-size:12px}
-@media(max-width:760px){.layout{display:block;padding:20px 16px}aside{position:static}nav{display:flex;flex-wrap:wrap;gap:2px;margin:10px 0 24px}nav a{padding:6px 9px}.card{padding:18px}h2{font-size:21px}}
-@media print{body{background:white;font-size:11pt}.layout{display:block;max-width:none;padding:0}aside,.toolbar,.search,#search-status,.interactive-note{display:none!important}.card{box-shadow:none;border-radius:0;break-inside:avoid;padding:10px}section{margin:18px 0}h1{font-size:25pt}a{color:inherit;text-decoration:none}summary{list-style:none}}
+@media(max-width:760px){.layout{padding:20px 16px}.tabs button{font-size:14px}.card{padding:18px}h2{font-size:21px}.evidence{padding:12px}}
+@media print{body{background:white;font-size:11pt}.layout{max-width:none;padding:0}.controls,.interactive-note{display:none!important}.card{box-shadow:none;border-radius:0;break-inside:avoid;padding:10px}.evidence{break-inside:avoid}section{margin:18px 0}h1{font-size:25pt}a{color:inherit;text-decoration:none}summary{list-style:none}}
 `;
 
 // Static code only: exported content is escaped HTML, never inserted into JavaScript or innerHTML.
@@ -96,10 +105,14 @@ const script = `
 const search = document.getElementById('search');
 const cards = Array.from(document.querySelectorAll('[data-search]'));
 const status = document.getElementById('search-status');
+const tabs = Array.from(document.querySelectorAll('[role=tab]'));
+const panels = Array.from(document.querySelectorAll('[role=tabpanel]'));
+let activePanel = panels[0];
 function filter() {
   const query = search.value.trim().normalize('NFKC').toLocaleLowerCase();
   let count = 0;
   for (const card of cards) {
+    if (!activePanel.contains(card)) { card.hidden = false; continue; }
     card.hidden = !!query && !card.textContent.normalize('NFKC').toLocaleLowerCase().includes(query);
     if (!card.hidden) {
       count++;
@@ -108,16 +121,32 @@ function filter() {
   }
   status.textContent = query ? count + '개 항목이 검색되었습니다.' : '';
 }
+function activate(tab, focus = false) {
+  tabs.forEach(t => { const selected = t === tab; t.setAttribute('aria-selected', String(selected)); t.tabIndex = selected ? 0 : -1; });
+  activePanel = document.getElementById(tab.getAttribute('aria-controls'));
+  panels.forEach(panel => panel.hidden = panel !== activePanel);
+  search.value = ''; filter();
+  if (focus) tab.focus();
+}
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => activate(tab, true));
+  tab.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+    if (next >= 0) { event.preventDefault(); activate(tabs[next], true); }
+  });
+});
+activate(tabs[0]);
 search.addEventListener('input', filter);
-document.getElementById('expand').addEventListener('click', () => document.querySelectorAll('details:not([hidden])').forEach(d => d.open = true));
-document.getElementById('collapse').addEventListener('click', () => document.querySelectorAll('details').forEach(d => d.open = false));
+document.getElementById('expand').addEventListener('click', () => activePanel.querySelectorAll('details:not([hidden])').forEach(d => d.open = true));
+document.getElementById('collapse').addEventListener('click', () => activePanel.querySelectorAll('details').forEach(d => d.open = false));
 const tasks = Array.from(document.querySelectorAll('.task input'));
 function progress() { document.getElementById('task-progress').textContent = tasks.filter(t => t.checked).length + ' / ' + tasks.length + '개 확인'; }
 tasks.forEach(t => t.addEventListener('change', progress)); progress();
 let printState;
 function preparePrint() {
   if (printState) return;
-  printState = Array.from(document.querySelectorAll('[data-search], details')).map(el => ({ el, hidden: el.hidden, open: el.open }));
+  printState = Array.from(document.querySelectorAll('[role=tabpanel], [data-search], details')).map(el => ({ el, hidden: el.hidden, open: el.open }));
   printState.forEach(s => { s.el.hidden = false; if (s.el.tagName === 'DETAILS') s.el.open = true; });
 }
 function finishPrint() {
@@ -131,15 +160,28 @@ document.getElementById('print').addEventListener('click', () => { preparePrint(
 export function meetingHtml(doc: NotesDocument): MeetingExport {
   const p = (value: unknown) => `<p>${html(value)}</p>`;
   const list = (values: readonly string[]) => values.length ? `<ul>${values.map((v) => `<li>${html(v)}</li>`).join("")}</ul>` : '<p class="empty">기록된 내용이 없습니다.</p>';
-  const summary = `<article class="card" data-search>${p(doc.summary.overview)}<h3>참석자</h3>${list(doc.speakers.map((s) => `${speaker(doc, s.id)}${s.role ? ` · ${s.role}` : ""}`))}
+  const symbols = ["●", "◆", "▲", "■", "✦", "⬟"];
+  function identity(id?: string, fallback?: string) {
+    const matches = doc.speakers.filter((s) => s.label === (id || fallback));
+    const person = doc.speakers.find((s) => s.id === id) ?? (matches.length === 1 ? matches[0] : undefined);
+    const key = person?.id || id;
+    const tone = key ? (Array.from(key).reduce((hash, c) => (hash * 31 + c.codePointAt(0)!) >>> 0, 0) % symbols.length) : -1;
+    return { person, key, tone, label: speaker(doc, person?.id || id, fallback) };
+  }
+  function personBadge(id?: string, fallback?: string, role = false) {
+    const { person, key, tone, label } = identity(id, fallback);
+    return `<span class="person person-${tone}"${key ? ` data-speaker="${html(key)}"` : ""}><span class="person-icon" aria-hidden="true">${symbols[tone] || "○"}</span><span>${html(label)}</span>${key && key !== label ? `<span class="person-id">${html(key)}</span>` : ""}${role && person?.role ? `<span class="person-role">${html(person.role)}</span>` : ""}</span>`;
+  }
+  const quote = (e: NonNullable<NotesDocument["brief"]>["decisions"][number]["evidence"][number]) => `<figure class="evidence person-${identity(e.speaker).tone}"><blockquote>${p(e.text)}</blockquote><figcaption>${personBadge(e.speaker)}<span>${time(e.start)}</span></figcaption></figure>`;
+  const summary = `<article class="card" data-search>${p(doc.summary.overview)}
     <h3>결정 사항</h3>${list(doc.summary.keyDecisions)}<h3>핵심 논의</h3>${list(doc.summary.keyDiscussions.map((d) => `${d.title}: ${d.detail}`))}
     <h3>리스크와 이슈</h3>${list(doc.summary.risksAndIssues)}<h3>다음 단계</h3>${list(doc.summary.nextSteps)}</article>`;
-  const brief = doc.brief ? `<details class="card" data-search open><summary>핵심 결론과 결정 과정</summary>${p(doc.brief.headline)}${doc.brief.decisions.map((d) => `<h3>${html(d.decision)}</h3>${p(d.rationaleStatus === "supported" && d.process ? d.process : "결정 근거 미확인")}${d.evidence?.length ? `<details><summary>근거 발언 ${d.evidence.length}개</summary>${list(d.evidence.map((e) => `${time(e.start)} · ${speaker(doc, e.speaker)}: ${e.text}`))}</details>` : ""}`).join("")}</details>` : "";
+  const brief = doc.brief ? `<details class="card" data-search open><summary>핵심 결론과 결정 과정</summary>${p(doc.brief.headline)}${doc.brief.decisions.map((d) => `<h3>${html(d.decision)}</h3>${p(d.rationaleStatus === "supported" && d.process ? d.process : "결정 근거 미확인")}${d.evidence?.length ? `<details><summary>근거 발언 ${d.evidence.length}개</summary>${d.evidence.map(quote).join("")}</details>` : ""}`).join("")}</details>` : "";
   const agenda = doc.agenda.map((a, i) => `<details class="card" data-search open><summary>${i + 1}. ${html(a.title)}<span class="meta">${time(a.startSec)}–${time(a.endSec)}</span></summary>
     ${p(a.background)}<h3>논의</h3>${list(a.discussionPoints)}<h3>결정 사항</h3>${list(a.decisions)}<h3>미결 사항</h3>${list(a.openQuestions)}
-    <p class="meta">참여자: ${html(a.participants.map((id) => speaker(doc, id)).join(", ") || "미기록")}</p></details>`).join("");
+    <div class="participants"><span class="meta">참여자:</span>${a.participants.map((id) => personBadge(id)).join("") || '<span class="meta">미기록</span>'}</div></details>`).join("");
   const actions = doc.followUps.map((f) => `<article class="card" data-search><label class="task"><input type="checkbox"><span><span class="task-title">${html(f.title)}</span>
-    <span class="meta">담당: ${html(speaker(doc, f.ownerSpeakerId, f.ownerName))} · 기한: ${html(f.dueHint || "미정")}</span>
+    <span class="task-owner">담당: ${personBadge(f.ownerSpeakerId, f.ownerName)}</span><span class="meta">기한: ${html(f.dueHint || "미정")}</span>
     <span class="meta">우선순위: ${priority[f.priority] || "미정"} · ${f.status === "carried_over" ? `이월${f.carriedFrom ? ` (${html(f.carriedFrom)})` : ""}` : "신규"}</span></span></label></article>`).join("");
   const topics = doc.topics.map((t, i) => `<details class="card" data-search open><summary>${i + 1}. ${html(t.title)}<span class="meta">${time(t.startSec)}–${time(t.endSec)}</span></summary>${p(t.summary)}${t.keywords?.length ? `<p class="tag">${html(t.keywords.join(" · "))}</p>` : ""}</details>`).join("");
   const issues = doc.transcriptAnalysis?.quality?.issues ?? [];
@@ -148,16 +190,19 @@ export function meetingHtml(doc: NotesDocument): MeetingExport {
 <html lang="${doc.outputLanguage === "en" ? "en" : "ko"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><title>${html(doc.title)} · 회의 요약</title><style>${stylesheet}</style></head>
-<body><div class="layout"><aside><div class="brand">MEETING NOTES</div><nav aria-label="목차"><a href="#summary">회의 요약</a><a href="#agenda">안건</a><a href="#followups">F/U</a><a href="#transcript-summary">전사 요약</a></nav></aside><main>
+<body><div class="layout"><main>
 <header class="hero"><div class="brand">회의 기록</div><h1>${html(doc.title)}</h1><p class="lead">${html(doc.summary.headline)}</p><p class="meta">${metadata(doc).map(html).join(" · ")}</p>
 ${doc.purpose ? p(doc.purpose) : ""}<div class="stats"><span>안건 <b>${doc.agenda.length}</b></span><span>F/U <b>${doc.followUps.length}</b></span><span>토픽 <b>${doc.topics.length}</b></span></div>
-<label class="search" for="search">내용 검색<input id="search" type="search" placeholder="키워드, 담당자, 결정 사항" autocomplete="off"></label>
+<h3>참석자</h3><div class="people" aria-label="참석자">${doc.speakers.map((s) => personBadge(s.id, undefined, true)).join("") || '<span class="empty">기록된 참석자가 없습니다.</span>'}</div></header>
+<div class="controls"><div class="tabs" role="tablist" aria-label="회의 기록">
+${[["summary", "회의 요약"], ["agenda", "안건"], ["followups", "F/U"], ["transcript-summary", "전사 요약"]].map(([id, label], i) => `<button type="button" id="tab-${id}" role="tab" aria-controls="${id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${label}</button>`).join("")}</div>
+<label class="search" for="search">현재 탭 검색<input id="search" type="search" placeholder="키워드, 담당자, 결정 사항" autocomplete="off"></label>
 <div class="toolbar"><button id="expand" type="button">모두 펼치기</button><button id="collapse" type="button">모두 접기</button><button id="print" type="button">인쇄 / PDF 저장</button></div>
-<p id="search-status" class="meta" role="status" aria-live="polite"></p></header>
-<section id="summary"><h2>회의 요약</h2>${summary}${brief}</section>
-<section id="agenda"><h2>안건</h2>${agenda || '<p class="empty">기록된 안건이 없습니다.</p>'}</section>
-<section id="followups"><h2>F/U · 후속 조치</h2><p id="task-progress" class="meta" role="status" aria-live="polite"></p><p class="meta interactive-note">체크는 이 화면에서만 사용하며 앱에는 반영되지 않습니다. 파일을 다시 열면 초기화됩니다.</p>${actions || '<p class="empty">기록된 후속 조치가 없습니다.</p>'}</section>
-<section id="transcript-summary"><h2>전사 요약</h2><p class="meta">전사에서 추출한 토픽별 요약입니다. 발언 전문은 포함하지 않습니다.</p>${topics || '<p class="empty">기록된 토픽별 요약이 없습니다.</p>'}
+<p id="search-status" class="meta" role="status" aria-live="polite"></p></div>
+<section class="tab-panel" role="tabpanel" aria-labelledby="tab-summary" tabindex="0" id="summary"><h2>회의 요약</h2>${summary}${brief}</section>
+<section class="tab-panel" role="tabpanel" aria-labelledby="tab-agenda" tabindex="0" id="agenda"><h2>안건</h2>${agenda || '<p class="empty">기록된 안건이 없습니다.</p>'}</section>
+<section class="tab-panel" role="tabpanel" aria-labelledby="tab-followups" tabindex="0" id="followups"><h2>F/U · 후속 조치</h2><p id="task-progress" class="meta" role="status" aria-live="polite"></p><p class="meta interactive-note">체크는 이 화면에서만 사용하며 앱에는 반영되지 않습니다. 파일을 다시 열면 초기화됩니다.</p>${actions || '<p class="empty">기록된 후속 조치가 없습니다.</p>'}</section>
+<section class="tab-panel" role="tabpanel" aria-labelledby="tab-transcript-summary" tabindex="0" id="transcript-summary"><h2>전사 요약</h2><p class="meta">전사에서 추출한 토픽별 요약입니다. 발언 전문은 포함하지 않습니다.</p>${topics || '<p class="empty">기록된 토픽별 요약이 없습니다.</p>'}
 ${issues.length ? `<article class="card" data-search><h3>전사 검토 사항</h3>${list(issues.map((i) => i.description))}</article>` : ""}
 ${glossary.length ? `<article class="card" data-search><h3>용어</h3>${list(glossary.map((g) => `${g.term}${g.normalized ? ` → ${g.normalized}` : ""}${g.notes ? `: ${g.notes}` : ""}`))}</article>` : ""}</section>
 <footer>다운로드 시점의 회의 기록입니다. 인터넷 연결 없이 열 수 있습니다.</footer></main></div><script>${script}</script></body></html>`;
