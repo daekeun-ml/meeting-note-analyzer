@@ -47,9 +47,34 @@ it("uses short source facts for older meetings, keeps decimal values and never c
   doc.summary.risksAndIssues = ["긴내용".repeat(200)];
   const copy = localSlideBrief(doc);
   const bullets = copy.sections.flatMap((s) => s.bullets);
-  expect(bullets).toContain("1.5% 미만에서만 진행한다.");
+  expect(bullets.some((b) => b.includes("1.5% 미만에서만 진행한다."))).toBe(true);
   expect(bullets).toContain("검증 보고서 작성 · 새 담당자 · 금요일");
   expect(bullets).not.toContain(doc.summary.risksAndIssues[0]);
-  expect(bullets.length).toBeLessThanOrEqual(6);
-  expect(bullets.every((b) => b.length <= 80 && !b.includes("…"))).toBe(true);
+  expect(bullets.every((b) => b.length <= 140 && !b.includes("…"))).toBe(true);
+});
+
+it("retains reference-sized content including all comparison cells, steps and owners", () => {
+  const doc = exportFixture();
+  const table = { heading: "세 가지 대안", columns: ["기준", "A", "B", "C"],
+    rows: [["비용", "토큰", "시간", "고정"], ["책임", "공급자", "공동", "내부"], ["확장", "자동", "설정", null]] };
+  const sections = ["제약", "검증 순서", "사용자 요구", "담당자별 작업"].map((heading) => ({
+    heading, bullets: Array.from({ length: 4 }, (_, i) => heading + " " + (i + 1) + "의 조건과 상세 적용 범위를 확인"),
+  }));
+  const copy = { takeaway: "내부 업무 검증 후 도입", comparison: table, sections };
+  const slide = meetingSlide(doc, doc.title, copy);
+  const text = drawn.join("").replace(/\s/g, "");
+  for (const item of [table.heading, ...table.columns, ...table.rows.flat(), ...sections.flatMap((s) => s.bullets)]) {
+    expect(text).toContain((item ?? "미기록").replace(/\s/g, ""));
+    expect(slide?.alt).toContain(item ?? "미기록");
+  }
+  expect(text).not.toContain("…");
+});
+
+it("also includes more than six distinct facts from detailed offline notes", () => {
+  const doc = exportFixture();
+  doc.summary.nextSteps = ["계측", "오류 분석", "내부 업무 검증", "단계적 확대"];
+  doc.summary.risksAndIssues = ["장비 공급 대기", "예산 미정", "계약 조건 검토"];
+  const copy = localSlideBrief(doc);
+  expect(copy.sections.flatMap((s) => s.bullets).length).toBeGreaterThan(10);
+  expect(copy.sections.find((s) => s.heading === "다음 단계")?.bullets).toEqual(doc.summary.nextSteps);
 });

@@ -57,6 +57,7 @@ export interface Agenda {
 
 export interface SlideBrief {
   takeaway: string;
+  comparison?: { heading: string; columns: string[]; rows: (string | null)[][] };
   sections: { heading: string; bullets: string[] }[];
 }
 

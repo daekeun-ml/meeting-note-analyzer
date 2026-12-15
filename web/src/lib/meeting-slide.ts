@@ -1,7 +1,6 @@
 import type { NotesDocument, SlideBrief } from "@meeting-notes/shared";
 
-const WIDTH = 1120;
-const MARGIN = 42;
+const MARGIN = 28;
 const FONT = 'system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", sans-serif';
 export interface MeetingSlide { src: string; alt: string; width: number; height: number }
 
@@ -11,9 +10,9 @@ function shortFact(input?: string, allowSentences = false): string | undefined {
   if (!input) return;
   const value = input.trim().replace(/\s+/gu, " ");
   if (!value || /…|\.\.\./u.test(value)) return;
-  if (Array.from(value).length <= 80) return value;
+  if (Array.from(value).length <= 140) return value;
   if (allowSentences) return value.split(/(?<=[.!?。！？])\s+/u)
-    .find((sentence) => sentence.length >= 6 && Array.from(sentence).length <= 65);
+    .find((sentence) => sentence.length >= 6 && Array.from(sentence).length <= 120);
 }
 
 export function localSlideBrief(doc: NotesDocument): SlideBrief {
@@ -22,22 +21,31 @@ export function localSlideBrief(doc: NotesDocument): SlideBrief {
   const takeaway = shortFact(doc.brief?.headline) || shortFact(doc.summary.headline) || shortFact(doc.purpose) || shortFact(doc.summary.overview, true) || "";
   const seen = new Set([takeaway]);
   const sections: SlideBrief["sections"] = [];
-  function section(heading: string, candidates: (string | undefined)[]) {
+  function section(heading: string, candidates: (string | undefined)[], limit: number) {
     const bullets: string[] = [];
     for (const candidate of candidates) {
       const fact = shortFact(candidate);
       if (!fact || seen.has(fact)) continue;
-      seen.add(fact); bullets.push(fact);
-      if (bullets.length === 2) break;
+      seen.add(fact);
+      bullets.push(fact);
+      if (bullets.length === limit) break;
     }
     if (bullets.length) sections.push({ heading, bullets });
   }
-
-  section("주요 논점", [...labels("decision"), ...doc.summary.keyDecisions, ...labels("topic"),
-    ...doc.summary.keyDiscussions.map((d) => shortFact(d.detail, true) || d.title),
-    ...doc.agenda.map((a) => a.title), doc.summary.overview]);
-  section("제약·미결 사항", [...labels("risk"), ...labels("question"), ...doc.summary.risksAndIssues,
-    ...doc.agenda.flatMap((a) => a.openQuestions ?? [])]);
+  const discussions = doc.summary.keyDiscussions.map((d) => {
+    const detail = shortFact(d.detail, true);
+    if (!detail) return d.title;
+    return shortFact(d.title + " · " + detail) || detail;
+  });
+  section("핵심 논의", [...discussions, ...doc.agenda.flatMap((a) => a.discussionPoints ?? []),
+    ...(doc.notes?.sections ?? []).flatMap((s) => s.bullets), ...labels("topic"),
+    ...doc.agenda.map((a) => a.title), shortFact(doc.summary.overview, true)], 4);
+  section("결정과 판단 근거", [...doc.summary.keyDecisions,
+    ...(doc.brief?.decisions ?? []).filter((d) => d.rationaleStatus === "supported").map((d) => shortFact(d.process, true)),
+    ...labels("decision")], 4);
+  section("제약·미결 사항", [...doc.summary.risksAndIssues, ...doc.agenda.flatMap((a) => a.openQuestions ?? []),
+    ...labels("risk"), ...labels("question")], 5);
+  section("다음 단계", [...doc.summary.nextSteps, ...labels("note")], 5);
   const actions = doc.followUps.map((f) => {
     const speaker = doc.speakers.find((s) => s.id === f.ownerSpeakerId);
     const owner = speaker?.reviewRequired && !speaker.nameConfirmedByUser ? speaker.id : speaker?.label || f.ownerName;
@@ -45,7 +53,7 @@ export function localSlideBrief(doc: NotesDocument): SlideBrief {
     if (!task) return nodes.find((n) => n.kind === "followup" && n.ref === f.id)?.label;
     return [task, owner, f.dueHint].filter(Boolean).join(" · ");
   });
-  section("다음 행동", [...actions, ...labels("followup"), ...doc.summary.nextSteps]);
+  section("담당자별 후속 조치", [...actions, ...labels("followup")], 5);
   return { takeaway, sections };
 }
 
@@ -70,7 +78,9 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
 
 function compose(title: string, brief: SlideBrief, ctx: CanvasRenderingContext2D) {
   const paint: Array<() => void> = [];
-  const width = WIDTH - 2 * MARGIN;
+  const bulletCount = brief.sections.reduce((count, section) => count + section.bullets.length, 0);
+  const canvasWidth = brief.comparison || bulletCount >= 10 ? 1400 : 1120;
+  const width = canvasWidth - 2 * MARGIN;
   function rect(x: number, y: number, w: number, h: number, color: string) {
     paint.push(() => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); });
   }
@@ -86,22 +96,76 @@ function compose(title: string, brief: SlideBrief, ctx: CanvasRenderingContext2D
     return y + lines.length * leading;
   }
 
-  rect(MARGIN, 32, 44, 4, "#146451");
-  let y = write(title || "회의 요약", MARGIN, 49, width, 19, 600, "#46605a") + 11;
-  if (brief.takeaway) y = write(brief.takeaway, MARGIN, y, width, 34, 720, "#112f29") + 12;
-  for (const section of brief.sections) {
-    y += 15;
-    rect(MARGIN, y, width, 1, "#bbcfc6");
-    y += 16;
-    const labelEnd = write(section.heading, MARGIN, y, 208, 22, 700, "#146451");
-    const bulletX = MARGIN + 232;
-    for (const bullet of section.bullets) {
-      rect(bulletX, y + 13, 7, 7, "#398875");
-      y = write(bullet, bulletX + 22, y, width - 254, 23, 500, "#192b29") + 6;
-    }
-    y = Math.max(labelEnd, y);
+  const gutter = 18;
+  const padding = 16;
+
+  // Measure every panel, including wrapped table cells, before painting its background.
+  function panel(x: number, top: number, w: number, heading: string,
+      contents: (left: number, y: number, inner: number) => number) {
+    const bounds = { height: 0 };
+    paint.push(() => {
+      ctx.fillStyle = "#eef3ef";
+      ctx.fillRect(x, top, w, bounds.height);
+    });
+    rect(x, top, w, 3, "#5f8d79");
+    const left = x + padding;
+    const inner = w - padding * 2;
+    const bodyTop = write(heading, left, top + 13, inner, 21, 700, "#174c3a") + 7;
+    bounds.height = contents(left, bodyTop, inner) - top + padding;
+    return bounds;
   }
-  return { height: Math.ceil(y + 32), paint };
+
+  function bulletPanel(section: SlideBrief["sections"][number], x: number, y: number, w: number) {
+    return panel(x, y, w, section.heading, (left, cursor, inner) => {
+      for (const bullet of section.bullets) {
+        rect(left, cursor + 11, 5, 5, "#398875");
+        cursor = write(bullet, left + 15, cursor, inner - 15, 17, 500, "#192b29") + 7;
+      }
+      return cursor - 7;
+    });
+  }
+
+  function tablePanel(table: NonNullable<SlideBrief["comparison"]>, x: number, top: number, w: number) {
+    return panel(x, top, w, table.heading, (left, cursor, inner) => {
+      const widths = table.columns.map(() => inner / table.columns.length);
+      for (const [i, row] of [table.columns, ...table.rows].entries()) {
+        let cellX = left;
+        let rowEnd = cursor;
+        for (const [j, cell] of row.entries()) {
+          const cellWidth = widths[j]!;
+          rowEnd = Math.max(rowEnd, write(cell ?? "미기록", cellX + 3, cursor + 4, cellWidth - 8,
+            15, i === 0 || j === 0 ? 700 : 450, i === 0 ? "#205943" : "#192b29"));
+          cellX += cellWidth;
+        }
+        cursor = rowEnd + 6;
+        rect(left, cursor, inner, 1, "#b8cfc5");
+        cursor += 3;
+      }
+      return cursor;
+    });
+  }
+
+  let y = write(title || "회의 요약", MARGIN, 25, width, 31, 720, "#112f29") + 7;
+  if (brief.takeaway) y = write(brief.takeaway, MARGIN, y, width, 22, 600, "#35564b") + 10;
+  y += 10;
+  if (!brief.comparison && brief.sections.length <= 1) {
+    if (brief.sections[0]) y += bulletPanel(brief.sections[0], MARGIN, y, width).height;
+    return { width: canvasWidth, height: Math.ceil(y + MARGIN), paint };
+  }
+  const wideTable = brief.comparison && brief.comparison.columns.length > 4;
+  if (wideTable && brief.comparison) y += tablePanel(brief.comparison, MARGIN, y, width).height + gutter;
+  const leftWidth = Math.floor((width - gutter) * (brief.comparison && !wideTable ? 0.55 : 0.5));
+  const left = { x: MARGIN, y, width: leftWidth };
+  const right = { x: MARGIN + leftWidth + gutter, y, width: width - leftWidth - gutter };
+  if (brief.comparison && !wideTable) {
+    left.y += tablePanel(brief.comparison, MARGIN, y, leftWidth).height + gutter;
+  }
+  // Let a short topic finish early rather than reserving an empty half-row next to a long one.
+  for (const section of brief.sections) {
+    const column = left.y <= right.y ? left : right;
+    column.y += bulletPanel(section, column.x, column.y, column.width).height + gutter;
+  }
+  return { width: canvasWidth, height: Math.ceil(Math.max(left.y, right.y) - gutter + MARGIN), paint };
 }
 
 const cache = new WeakMap<NotesDocument, { title: string; brief?: SlideBrief; slide: MeetingSlide }>();
@@ -116,13 +180,14 @@ export function meetingSlide(doc: NotesDocument, title = doc.title, brief?: Slid
     if (!ctx) return undefined;
     const copy = brief ?? localSlideBrief(doc);
     const drawing = compose(title, copy, ctx);
-    canvas.width = WIDTH * 2; canvas.height = drawing.height * 2;
-    ctx.scale(2, 2); ctx.fillStyle = "#f9fbf7"; ctx.fillRect(0, 0, WIDTH, drawing.height);
+    canvas.width = drawing.width * 2; canvas.height = drawing.height * 2;
+    ctx.scale(2, 2); ctx.fillStyle = "#f9fbf7"; ctx.fillRect(0, 0, drawing.width, drawing.height);
     for (const draw of drawing.paint) draw();
     const src = canvas.toDataURL("image/png");
     if (!src.startsWith("data:image/png;base64,")) return undefined;
-    const alt = [title, copy.takeaway, ...copy.sections.flatMap((s) => [s.heading, ...s.bullets])].filter(Boolean).join(" · ");
-    const slide = { src, width: WIDTH, height: drawing.height, alt };
+    const tableText = copy.comparison ? [copy.comparison.heading, ...copy.comparison.columns, ...copy.comparison.rows.flat().map((cell) => cell ?? "미기록")] : [];
+    const alt = [title, copy.takeaway, ...tableText, ...copy.sections.flatMap((s) => [s.heading, ...s.bullets])].filter(Boolean).join(" · ");
+    const slide = { src, width: drawing.width, height: drawing.height, alt };
     cache.set(doc, { title, brief, slide });
     return slide;
   } catch (error) {
