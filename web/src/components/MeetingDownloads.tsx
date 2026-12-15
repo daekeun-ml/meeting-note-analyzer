@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { NotesDocument } from "@meeting-notes/shared";
 import { downloadMeeting, meetingHtml, meetingMarkdown, type MeetingMarkdownSection } from "../lib/meeting-export";
+import { meetingSlide } from "../lib/meeting-slide";
 import { Button, Card, InlineError } from "./ui";
 
 export function MeetingDownloads({ doc, title }: { doc: NotesDocument; title: string }) {
@@ -9,7 +10,7 @@ export function MeetingDownloads({ doc, title }: { doc: NotesDocument; title: st
     setError(undefined);
     try {
       const current = { ...doc, title };
-      downloadMeeting(format === "html" ? meetingHtml(current) : meetingMarkdown(current, format));
+      downloadMeeting(format === "html" ? meetingHtml(current, meetingSlide(doc, title)) : meetingMarkdown(current, format));
     } catch { setError("파일을 만들지 못했습니다. 새로고침 후 다시 시도해 주세요."); }
   }
   return <Card className="mt-4 p-4">

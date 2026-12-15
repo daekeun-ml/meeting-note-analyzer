@@ -1,5 +1,6 @@
 import type { MindMap, NotesDocument } from "@meeting-notes/shared";
 import { mindMapKinds, mindMapTree, type MindMapBranch } from "./mind-map-tree";
+import { meetingSlide } from "./meeting-slide";
 
 export type MeetingMarkdownSection = "meeting" | "transcript-summary";
 export interface MeetingExport { content: string; filename: string; contentType: string }
@@ -122,6 +123,8 @@ a{color:var(--accent)}button,input{font:inherit}button{cursor:pointer;background
 .map-tree li::after{top:25px;width:var(--indent);border-top:1px solid var(--branch-line)}
 .map-kind{display:inline-block;font-size:12px;font-weight:650;color:#475569;margin-right:4px}.map-kind[data-kind=agenda]{color:#2356ac}.map-kind[data-kind=decision]{color:#116849}.map-kind[data-kind=followup]{color:#6230a4}.map-kind[data-kind=risk]{color:#9c2348}.map-kind[data-kind=question]{color:#805611}
 .map-outline{white-space:pre-wrap;overflow-wrap:anywhere}.map-tree summary,.map-root,.map-leaf{break-inside:avoid}
+.summary-slide{margin:0 0 18px;break-inside:avoid}.slide-viewport{overflow:auto;border:1px solid var(--line);border-radius:10px}.slide-viewport img{display:block;width:100%;height:auto}.summary-slide.zoomed img{width:1120px;max-width:none}.summary-slide figcaption{justify-content:flex-end;margin:4px 0}.summary-slide button{padding:5px 10px}
+@media print{.summary-slide figcaption{display:none}.slide-viewport{overflow:visible}.summary-slide.zoomed img,.slide-viewport img{width:100%;max-height:220mm;object-fit:contain}}
 .people{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.person{--person-ink:#475569;--person-bg:#f1f5f9;display:inline-flex;align-items:center;gap:6px;max-width:100%;border-radius:8px;padding:3px 8px;background:var(--person-bg);color:var(--person-ink);font-size:13px;vertical-align:middle}.person-icon{flex-shrink:0}.person-id{font-size:11px;font-weight:700}.person-role{color:var(--muted);font-size:12px}.person-0{--person-ink:#1d4ed8;--person-bg:#eff6ff}.person-1{--person-ink:#0f766e;--person-bg:#f0fdfa}.person-2{--person-ink:#7e22ce;--person-bg:#faf5ff}.person-3{--person-ink:#a16207;--person-bg:#fffbeb}.person-4{--person-ink:#be123c;--person-bg:#fff1f2}.person-5{--person-ink:#0369a1;--person-bg:#f0f9ff}
 .evidence{margin:14px 0;padding:14px 18px;border-left:4px solid var(--person-ink,#64748b);background:var(--person-bg,#f8fafc);border-radius:0 10px 10px 0}blockquote{margin:0;font-size:15px;line-height:1.8}blockquote p{margin:0;white-space:pre-wrap}figcaption{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px;color:var(--muted);font-size:12px}.evidence .person{padding-left:0}.task-owner{display:block;margin-top:7px}.participants{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:16px}
 h1{font-size:clamp(28px,4vw,44px);line-height:1.3;letter-spacing:-.04em;margin:14px 0}h2{font-size:24px;margin:0 0 20px}h3{font-size:17px;margin:20px 0 8px}p{margin:8px 0;white-space:pre-wrap}.muted,.meta{color:var(--muted);font-size:13px}.hero{border-bottom:1px solid var(--line);padding-bottom:28px}.lead{font-size:20px;font-weight:600}.stats{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}.stats span{border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--paper)}
@@ -169,6 +172,12 @@ tabs.forEach((tab, index) => {
   });
 });
 activate(tabs[0]);
+const slideZoom = document.getElementById('slide-zoom');
+slideZoom?.addEventListener('click', () => {
+  const zoomed = slideZoom.closest('figure').classList.toggle('zoomed');
+  slideZoom.setAttribute('aria-pressed', String(zoomed));
+  slideZoom.textContent = zoomed ? '화면에 맞추기' : '슬라이드 크게 보기';
+});
 search.addEventListener('input', filter);
 document.getElementById('expand').addEventListener('click', () => activePanel.querySelectorAll('details:not([hidden])').forEach(d => d.open = true));
 document.getElementById('collapse').addEventListener('click', () => activePanel.querySelectorAll('details').forEach(d => d.open = false));
@@ -189,7 +198,7 @@ window.addEventListener('beforeprint', preparePrint); window.addEventListener('a
 document.getElementById('print').addEventListener('click', () => { preparePrint(); window.print(); });
 `;
 
-export function meetingHtml(doc: NotesDocument): MeetingExport {
+export function meetingHtml(doc: NotesDocument, slide = meetingSlide(doc)): MeetingExport {
   const p = (value: unknown) => `<p>${html(value)}</p>`;
   const list = (values: readonly string[]) => values.length ? `<ul>${values.map((v) => `<li>${html(v)}</li>`).join("")}</ul>` : '<p class="empty">기록된 내용이 없습니다.</p>';
   const symbols = ["●", "◆", "▲", "■", "✦", "⬟"];
@@ -205,7 +214,10 @@ export function meetingHtml(doc: NotesDocument): MeetingExport {
     return `<span class="person person-${tone}"${key ? ` data-speaker="${html(key)}"` : ""}><span class="person-icon" aria-hidden="true">${symbols[tone] || "○"}</span><span>${html(label)}</span>${key && key !== label ? `<span class="person-id">${html(key)}</span>` : ""}${role && person?.role ? `<span class="person-role">${html(person.role)}</span>` : ""}</span>`;
   }
   const quote = (e: NonNullable<NotesDocument["brief"]>["decisions"][number]["evidence"][number]) => `<figure class="evidence person-${identity(e.speaker).tone}"><blockquote>${p(e.text)}</blockquote><figcaption>${personBadge(e.speaker)}<span>${time(e.start)}</span></figcaption></figure>`;
-  const summary = `<article class="card" data-search>${p(doc.summary.overview)}
+  const slideFigure = slide ? `<figure class="summary-slide" aria-label="회의 요약 슬라이드" data-search>
+    <div class="slide-viewport"><img src="${html(slide.src)}" width="${slide.width}" height="${slide.height}" alt="${html(slide.alt)}"></div>
+    <figcaption><span hidden>${html(slide.alt)}</span><button type="button" id="slide-zoom" aria-pressed="false">슬라이드 크게 보기</button></figcaption></figure>` : "";
+  const summary = `<article class="card" data-search><p class="lead">${html(doc.summary.headline)}</p>${doc.purpose ? p(doc.purpose) : ""}${p(doc.summary.overview)}
     <h3>결정 사항</h3>${list(doc.summary.keyDecisions)}<h3>핵심 논의</h3>${list(doc.summary.keyDiscussions.map((d) => `${d.title}: ${d.detail}`))}
     <h3>리스크와 이슈</h3>${list(doc.summary.risksAndIssues)}<h3>다음 단계</h3>${list(doc.summary.nextSteps)}</article>`;
   const brief = doc.brief ? `<details class="card" data-search open><summary>핵심 결론과 결정 과정</summary>${p(doc.brief.headline)}${doc.brief.decisions.map((d) => `<h3>${html(d.decision)}</h3>${p(d.rationaleStatus === "supported" && d.process ? d.process : "결정 근거 미확인")}${d.evidence?.length ? `<details><summary>근거 발언 ${d.evidence.length}개</summary>${d.evidence.map(quote).join("")}</details>` : ""}`).join("")}</details>` : "";
@@ -220,18 +232,18 @@ export function meetingHtml(doc: NotesDocument): MeetingExport {
   const glossary = doc.transcriptAnalysis?.glossary ?? [];
   const content = `<!doctype html>
 <html lang="${doc.outputLanguage === "en" ? "en" : "ko"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><title>${html(doc.title)} · 회의 요약</title><style>${stylesheet}</style></head>
 <body><div class="layout"><main>
-<header class="hero"><div class="brand">회의 기록</div><h1>${html(doc.title)}</h1><p class="lead">${html(doc.summary.headline)}</p><p class="meta">${metadata(doc).map(html).join(" · ")}</p>
-${doc.purpose ? p(doc.purpose) : ""}<div class="stats"><span>안건 <b>${doc.agenda.length}</b></span><span>F/U <b>${doc.followUps.length}</b></span><span>토픽 <b>${doc.topics.length}</b></span></div>
+<header class="hero"><div class="brand">회의 기록</div><h1>${html(doc.title)}</h1><p class="meta">${metadata(doc).map(html).join(" · ")}</p>
+<div class="stats"><span>안건 <b>${doc.agenda.length}</b></span><span>F/U <b>${doc.followUps.length}</b></span><span>토픽 <b>${doc.topics.length}</b></span></div>
 <h3>참석자</h3><div class="people" aria-label="참석자">${doc.speakers.map((s) => personBadge(s.id, undefined, true)).join("") || '<span class="empty">기록된 참석자가 없습니다.</span>'}</div></header>
 <div class="controls"><div class="tabs" role="tablist" aria-label="회의 기록">
 ${[["summary", "회의 요약"], ["agenda", "안건"], ["followups", "F/U"], ["transcript-summary", "전사 요약"], ["mindmap", "마인드맵"]].map(([id, label], i) => `<button type="button" id="tab-${id}" role="tab" aria-controls="${id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${label}</button>`).join("")}</div>
 <label class="search" for="search">현재 탭 검색<input id="search" type="search" placeholder="키워드, 담당자, 결정 사항" autocomplete="off"></label>
 <div class="toolbar"><button id="expand" type="button">모두 펼치기</button><button id="collapse" type="button">모두 접기</button><button id="print" type="button">인쇄 / PDF 저장</button></div>
 <p id="search-status" class="meta" role="status" aria-live="polite"></p></div>
-<section class="tab-panel" role="tabpanel" aria-labelledby="tab-summary" tabindex="0" id="summary"><h2>회의 요약</h2>${summary}${brief}</section>
+<section class="tab-panel" role="tabpanel" aria-labelledby="tab-summary" tabindex="0" id="summary"><h2>회의 요약</h2>${slideFigure}${summary}${brief}</section>
 <section class="tab-panel" role="tabpanel" aria-labelledby="tab-agenda" tabindex="0" id="agenda"><h2>안건</h2>${agenda || '<p class="empty">기록된 안건이 없습니다.</p>'}</section>
 <section class="tab-panel" role="tabpanel" aria-labelledby="tab-followups" tabindex="0" id="followups"><h2>F/U · 후속 조치</h2><p id="task-progress" class="meta" role="status" aria-live="polite"></p><p class="meta interactive-note">체크는 이 화면에서만 사용하며 앱에는 반영되지 않습니다. 파일을 다시 열면 초기화됩니다.</p>${actions || '<p class="empty">기록된 후속 조치가 없습니다.</p>'}</section>
 <section class="tab-panel" role="tabpanel" aria-labelledby="tab-transcript-summary" tabindex="0" id="transcript-summary"><h2>전사 요약</h2><p class="meta">전사에서 추출한 토픽별 요약입니다. 발언 전문은 포함하지 않습니다.</p>${topics || '<p class="empty">기록된 토픽별 요약이 없습니다.</p>'}

@@ -42,13 +42,20 @@ it("escapes meeting text in HTML and Markdown and does not embed account data or
   doc.brief!.decisions[0]!.evidence[0]!.text = attack;
   doc.agenda[0]!.title = "![image](https://example.invalid/image)";
   Object.assign(doc, { audioUrl: "https://example.invalid/?X-Amz-Signature=private", ownerEmail: "private@example.invalid" });
-  const exported = meetingHtml(doc);
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR7sAAAAASUVORK5CYII=";
+  const exported = meetingHtml(doc, { src: png, alt: attack, width: 1, height: 1 });
   const dom = new JSDOM(exported.content, { runScripts: "dangerously" });
   try {
     expect(dom.window.document.title).toContain(attack);
     expect(dom.window.exportAttack).toBeUndefined();
     expect(dom.window.document.querySelectorAll("script")).toHaveLength(1);
-    expect(dom.window.document.querySelectorAll("script[src], link[href], img, iframe, audio")).toHaveLength(0);
+    const { document } = dom.window;
+    expect(document.querySelectorAll("script[src], link[href], iframe, audio")).toHaveLength(0);
+    expect(document.querySelectorAll("img")).toHaveLength(1);
+    expect(document.querySelector("#summary > h2 + figure img")?.getAttribute("src")).toBe(png);
+    expect(document.querySelector("#summary img")?.getAttribute("alt")).toBe(attack);
+    document.getElementById("slide-zoom")!.click();
+    expect(document.getElementById("slide-zoom")!.getAttribute("aria-pressed")).toBe("true");
     expect(dom.window.document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content")).toContain("default-src 'none'");
     expect(exported.content).not.toContain("X-Amz-Signature");
     expect(exported.content).not.toContain("private@example.invalid");
