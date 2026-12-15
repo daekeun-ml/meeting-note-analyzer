@@ -1,4 +1,4 @@
-import type { ChatMessageDto, ChatSessionDto, CompleteUploadRequest, CreateMeetingRequest, CreateMeetingResponse, MeetingDto, MeetingResultResponse, NotesDocument } from "@meeting-notes/shared";
+import type { SlideBrief, ChatMessageDto, ChatSessionDto, CompleteUploadRequest, CreateMeetingRequest, CreateMeetingResponse, MeetingDto, MeetingResultResponse, NotesDocument } from "@meeting-notes/shared";
 import { useAuth } from "react-oidc-context";
 import { useMemo } from "react";
 import { useConfig } from "./use-config";
@@ -88,6 +88,7 @@ export function createApi(base: string, getToken: () => string | undefined, rene
     completeUpload: (id: string, body: CompleteUploadRequest) => call<void>("POST", `/meetings/${encodeURIComponent(id)}/complete-upload`, body),
     listMeetings: (cursor?: string) => call<{ items: MeetingDto[]; cursor: string | null }>("GET", `/meetings${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
     getMeeting: (id: string) => call<{ meeting: MeetingDto }>("GET", `/meetings/${encodeURIComponent(id)}`),
+    getSlideBrief: (id: string) => call<SlideBrief>("POST", `/meetings/${encodeURIComponent(id)}/slide-summary`),
     getResult: (id: string) => call<MeetingResultResponse>("GET", `/meetings/${encodeURIComponent(id)}/result`),
     deleteMeeting: (id: string) => call<void>("DELETE", `/meetings/${encodeURIComponent(id)}`),
     retryMeeting: (id: string) => call<{ executionArn: string }>("POST", `/meetings/${encodeURIComponent(id)}/retry`),

@@ -55,6 +55,11 @@ export interface Agenda {
   }[];
 }
 
+export interface SlideBrief {
+  takeaway: string;
+  sections: { heading: string; bullets: string[] }[];
+}
+
 export interface Summary {
   headline: string;
   overview: string;

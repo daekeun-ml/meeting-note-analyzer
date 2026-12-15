@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { meetingSlide } from "../meeting-slide";
+import { localSlideBrief, meetingSlide } from "../meeting-slide";
 import { exportFixture } from "./meeting-export.fixture";
 
 const drawn: string[] = [];
@@ -17,39 +17,39 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it("uses current meeting content, verified display names and only recorded quotes", () => {
+it("renders the authored bullets in full, preserving thresholds, names and deadlines", () => {
   const doc = exportFixture();
-  const slide = meetingSlide(doc, "변경된 회의 제목");
-  expect(drawn).toEqual(expect.arrayContaining([
-    "변경된 회의 제목", doc.summary.headline, doc.summary.risksAndIssues[0], "새 담당자",
-    "검증 보고서 작성 · 금요일", "검증 일정을 먼저 정해야 합니다.", "— 화자 2 (이름 검토 필요)",
-  ]));
-  expect(drawn).not.toContain("이전 이름");
-  expect(drawn).not.toContain("근거 없는 추측");
-  expect(HTMLCanvasElement.prototype.toDataURL).toHaveBeenCalledWith("image/png");
-  expect(meetingSlide(doc, "변경된 회의 제목")).toBe(slide);
-  expect(meetingSlide(doc, "다른 제목")?.alt).toContain("다른 제목");
+  const copy = { takeaway: "초기 사용량 측정 후 GPU 도입 검토", sections: [
+    { heading: "운영 기준", bullets: ["차단율 5% 초과 시 원인 분석", "1.5GB 모델은 별도 검증"] },
+    { heading: "실행", bullets: ["운영팀 · 금요일까지 수요 집계"] },
+  ] };
+  const slide = meetingSlide(doc, "변경된 제목", copy);
+  expect(drawn).toEqual(["변경된 제목", copy.takeaway, "운영 기준", ...copy.sections[0]!.bullets, "실행", ...copy.sections[1]!.bullets]);
+  expect(slide?.alt).toContain("금요일까지");
+  expect(meetingSlide(doc, "변경된 제목", copy)).toBe(slide);
+  expect(meetingSlide(doc, "다른 제목", copy)).not.toBe(slide);
 });
 
-it("renders older summaries with the available overview and omits missing sections", () => {
+it("does not crop any characters from a wrapped bullet or a long unbroken title", () => {
+  const doc = exportFixture();
+  const title = "긴제목".repeat(100);
+  const bullet = "측정값이 5.5%를 넘는 경우에만 차단 원인을 조사하고 최종 승인 후 다음 단계로 진행";
+  const copy = { takeaway: "검증 후 진행", sections: [{ heading: "조건", bullets: [bullet] }] };
+  meetingSlide(doc, title, copy);
+  expect(drawn.join("").replace(/\s/g, "")).toBe((title + copy.takeaway + "조건" + bullet).replace(/\s/g, ""));
+  expect(drawn.join("")).not.toContain("…");
+});
+
+it("uses short source facts for older meetings, keeps decimal values and never cuts a long paragraph", () => {
   const doc = exportFixture();
   delete doc.brief;
-  doc.agenda = []; doc.followUps = [];
-  Object.assign(doc.summary, { keyDiscussions: [], keyDecisions: [], nextSteps: [], risksAndIssues: [] });
-  expect(meetingSlide(doc)?.height).toBeGreaterThan(0);
-  expect(drawn).toContain("회의 개요");
-  expect(drawn).toContain(doc.summary.overview);
-  expect(drawn).not.toContain("근거 발언");
-  expect(drawn).not.toContain("담당자별 후속 조치");
-});
-
-it("fits long labels and indicates when only part of a larger meeting is shown", () => {
-  const doc = exportFixture();
-  doc.summary.keyDiscussions = Array.from({ length: 11 }, (_, i) => ({ title: "안건" + i, detail: "긴내용".repeat(200) }));
-  doc.followUps = Array.from({ length: 9 }, (_, i) => ({ ...doc.followUps[0]!, ownerSpeakerId: "S" + i }));
-  const slide = meetingSlide(doc, "긴제목".repeat(150));
-  expect(slide?.height).toBeLessThan(1600);
-  expect(drawn).toContain("4 / 11건");
-  expect(drawn).toContain("3 / 9명");
-  expect(drawn.some((line) => line.endsWith("…"))).toBe(true);
+  doc.summary.keyDiscussions = [{ title: "정확도", detail: "배경 설명 ".repeat(30) + "종료. 1.5% 미만에서만 진행한다." }];
+  doc.summary.risksAndIssues = ["긴내용".repeat(200)];
+  const copy = localSlideBrief(doc);
+  const bullets = copy.sections.flatMap((s) => s.bullets);
+  expect(bullets).toContain("1.5% 미만에서만 진행한다.");
+  expect(bullets).toContain("검증 보고서 작성 · 새 담당자 · 금요일");
+  expect(bullets).not.toContain(doc.summary.risksAndIssues[0]);
+  expect(bullets.length).toBeLessThanOrEqual(6);
+  expect(bullets.every((b) => b.length <= 80 && !b.includes("…"))).toBe(true);
 });

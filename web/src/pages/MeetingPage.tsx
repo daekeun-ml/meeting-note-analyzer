@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ACTIVE_STATUSES, type NotesDocument } from "@meeting-notes/shared";
-import { useApi } from "../lib/api";
+import { ApiError, useApi } from "../lib/api";
 import { StatusChip } from "../components/StatusChip";
 import { StageProgress } from "../components/StageProgress";
 import { Transcript } from "../components/Transcript";
@@ -37,6 +37,17 @@ export function MeetingPage() {
     queryKey: ["meeting", id],
     queryFn: () => api.getResult(id),
     refetchInterval: (query) => (query.state.data && (ACTIVE_STATUSES.includes(query.state.data.meeting.status) || query.state.data.meeting.briefStatus === "RUNNING") ? 5_000 : false),
+    refetchOnWindowFocus: false,
+  });
+  const doc = q.data?.notes as NotesDocument | null | undefined;
+  const slideBrief = useQuery({
+    queryKey: ["meeting-slide", id, doc?.generatedAt, q.data?.meeting.title, doc?.brief?.headline,
+      doc?.speakers.map((s) => [s.id, s.label, s.nameConfirmedByUser, s.reviewRequired])],
+    queryFn: () => api.getSlideBrief(id),
+    enabled: !!doc && q.data?.meeting.status === "COMPLETED",
+    staleTime: Infinity,
+    retry: (count, error) => error instanceof ApiError && error.code === "document_busy" && count < 4,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
     refetchOnWindowFocus: false,
   });
   const retry = useMutation({
@@ -84,8 +95,7 @@ export function MeetingPage() {
 
   if (q.isLoading) return <div className="px-4 pt-2">{back}<Skeleton className="h-8 w-3/4 mt-3" /><Skeleton className="h-4 w-1/2 mt-3" /><Skeleton className="h-40 mt-5" /></div>;
   if (q.error || !q.data) return <div className="px-4 pt-2">{back}<InlineError>{String((q.error as Error)?.message ?? "오류")}</InlineError></div>;
-  const { meeting, notes, transcriptUrl, originalTranscriptUrl, transcriptRevision, audioUrl, notesMarkdownUrl } = q.data;
-  const doc = notes as NotesDocument | null;
+  const { meeting, transcriptUrl, originalTranscriptUrl, transcriptRevision, audioUrl, notesMarkdownUrl } = q.data;
   const speakerLabels = Object.fromEntries((doc?.speakers ?? []).map((s) => [s.id, s.label]));
   const processing = meeting.status !== "COMPLETED";
   const hasContent = !!doc || !!transcriptUrl;
@@ -135,9 +145,15 @@ export function MeetingPage() {
       )}
       <ProcessedMedia result={q.data} refresh={async () => (await q.refetch({ throwOnError: true })).data} />
       <SpeechModelSummary selection={meeting.transcriptSpeechModels ?? meeting.speechModels} />
-      {doc && <MeetingDownloads doc={doc} title={meeting.title} />}
+      {doc && <MeetingDownloads doc={doc} title={meeting.title} brief={slideBrief.data} preparing={slideBrief.isLoading} />}
       {hasContent && <Segmented className="mt-5" options={TABS.filter((t) => (t.value === "transcript" ? !!transcriptUrl : t.value === "mindmap" ? !!doc?.mindmap : !!doc))} value={tab} onChange={setTab} />}
-      {tab === "summary" && doc && <div className="mt-4"><MeetingSummarySlide doc={doc} title={meeting.title} /></div>}
+      {tab === "summary" && doc && <div className="mt-4">
+        <MeetingSummarySlide doc={doc} title={meeting.title} brief={slideBrief.data} />
+        {slideBrief.isLoading && <p role="status" className="text-xs text-ink-3">슬라이드용 핵심 요점을 정리하고 있습니다.</p>}
+        {slideBrief.isError && !slideBrief.data && <p role="status" className="text-xs text-ink-3">
+          저장된 분석에서 추린 요점입니다. <button type="button" className="tap text-accent underline" onClick={() => void slideBrief.refetch()}>슬라이드 요약 다시 작성</button>
+        </p>}
+      </div>}
       {doc && <button type="button" className="tap mt-4 flex w-full items-center justify-between rounded-xl border border-accent/30 bg-accent-soft px-4 py-3 text-[13px] font-medium text-accent" onClick={() => { setTab("summary"); setBriefJump((n) => n + 1); }}>핵심 요약 보기<IconChevronRight size={15} /></button>}
 
       <section className="mt-4">

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import type { NotesDocument } from "@meeting-notes/shared";
+import type { NotesDocument, SlideBrief } from "@meeting-notes/shared";
 import { meetingSlide } from "../lib/meeting-slide";
 
-export function MeetingSummarySlide({ doc, title }: { doc: NotesDocument; title: string }) {
+export function MeetingSummarySlide({ doc, title, brief }: { doc: NotesDocument; title: string; brief?: SlideBrief }) {
   const [zoomed, setZoomed] = useState(false);
-  const slide = meetingSlide(doc, title);
+  const slide = meetingSlide(doc, title, brief);
   if (!slide) return null;
   return <figure aria-label="회의 요약 슬라이드" className="mb-4">
     <div className="overflow-auto rounded-xl border border-line">

@@ -17,6 +17,7 @@ import {
   updateMeetingTitle,
   updateSpeakersSchema,
 } from "../routes/meetings.js";
+import { getMeetingSlideBrief } from "../routes/meeting-slide.js";
 import { subscribe, subscriptionSchema, unsubscribe, unsubscribeSchema } from "../routes/push.js";
 import { createChatSessionSchema, createSession, getMessages, listSessions, removeSession } from "../routes/chat.js";
 import { speechModelsSchema, toMeetingDto } from "@meeting-notes/shared";
@@ -56,6 +57,7 @@ const routes: Record<string, Route> = {
     const caller = callerFrom(event);
     return json(202, await retryMeeting(caller, pathParam(event, "id")));
   },
+  "POST /api/meetings/{id}/slide-summary": async (event) => json(200, await getMeetingSlideBrief(callerFrom(event), pathParam(event, "id"))),
   "POST /api/meetings/{id}/brief": async (event) => json(202, await createMeetingBrief(callerFrom(event), pathParam(event, "id"))),
   "PATCH /api/meetings/{id}/speakers": async (event) => {
     const caller = callerFrom(event);

@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { briefToMarkdown, type MeetingResultResponse, type NotesDocument } from "@meeting-notes/shared";
 
-const api = vi.hoisted(() => ({ getResult: vi.fn(), retryMeeting: vi.fn(), createMeetingBrief: vi.fn() }));
+const api = vi.hoisted(() => ({ getResult: vi.fn(), getSlideBrief: vi.fn(), retryMeeting: vi.fn(), createMeetingBrief: vi.fn() }));
 vi.mock("../api", () => ({ useApi: () => api }));
 import { MeetingPage } from "../../pages/MeetingPage";
 
@@ -26,6 +26,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   HTMLElement.prototype.scrollIntoView = scrollIntoView;
   current = { meeting: { meetingId: "m1", title: "주간 회의", status: "COMPLETED", stages: {}, createdAt: "2026-09-05" }, notes: doc(), transcriptUrl: null, audioUrl: null, notesMarkdownUrl: null } as unknown as MeetingResultResponse;
+  api.getSlideBrief.mockResolvedValue({ takeaway: "핵심 기능 우선 출시", sections: [{ heading: "실행", bullets: ["업로드 테스트"] }] });
   api.getResult.mockImplementation(async () => current); api.createMeetingBrief.mockResolvedValue({ executionArn: "exec" }); writeText.mockResolvedValue(undefined);
   element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

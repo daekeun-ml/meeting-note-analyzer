@@ -118,7 +118,7 @@ export async function requireOwnedMeeting(caller: Caller, meetingId: string, con
   return rec;
 }
 
-async function editDocument<T>(caller: Caller, meetingId: string, operation: (meeting: MeetingRecord) => Promise<T>): Promise<T> {
+export async function editDocument<T>(caller: Caller, meetingId: string, operation: (meeting: MeetingRecord) => Promise<T>): Promise<T> {
   await requireOwnedMeeting(caller, meetingId); // Reject foreign requests before they can acquire a lock.
   try {
     return await withDocumentLock(meetingId, async () => operation(await requireOwnedMeeting(caller, meetingId, true)));

@@ -49,10 +49,18 @@ export class ApiStack extends Stack {
         DATA_BUCKET: dataBucket.bucketName,
         VAPID_SECRET_NAME: config.vapidSecretName,
         STATE_MACHINE_ARN: props.stateMachineArn,
+        SLIDE_MODEL_ID: config.haikuModel,
         MEMORY_ID: props.memoryId,
         CHAT_MEMORY_ID: props.chatMemoryId,
       },
     });
+    apiFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["bedrock:InvokeModel"],
+      resources: [
+        `arn:${this.partition}:bedrock:${this.region}:${this.account}:inference-profile/${config.haikuModel}`,
+        `arn:${this.partition}:bedrock:*::foundation-model/${config.haikuModel.replace(/^(global|us|eu|au|jp)\./, "")}`,
+      ],
+    }));
     table.grantReadWriteData(apiFn);
     props.lectureTable.grantReadData(apiFn);
     dataBucket.grantReadWrite(apiFn);
@@ -84,6 +92,7 @@ export class ApiStack extends Stack {
       ["/api/meetings/{id}/result", [apigw.HttpMethod.GET]],
       ["/api/meetings/{id}/complete-upload", [apigw.HttpMethod.POST]],
       ["/api/meetings/{id}/retry", [apigw.HttpMethod.POST]],
+      ["/api/meetings/{id}/slide-summary", [apigw.HttpMethod.POST]],
       ["/api/meetings/{id}/brief", [apigw.HttpMethod.POST]],
       ["/api/meetings/{id}/speakers", [apigw.HttpMethod.PATCH]],
       ["/api/push/subscription", [apigw.HttpMethod.PUT, apigw.HttpMethod.DELETE]],
